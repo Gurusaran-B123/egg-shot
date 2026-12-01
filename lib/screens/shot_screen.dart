@@ -101,6 +101,9 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
   // layout
   double w = 0, h = 0, d = 0, top = 0, shooterY = 0, dangerY = 0;
   int maxRows = 10;
+  int _startRows = 5;
+  int _reserve = 0;
+  double _slide = 0;
   bool _inited = false;
 
   // game state
@@ -157,13 +160,17 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
     top = pad.top + 104;
     shooterY = h - pad.bottom - d * 1.15;
     dangerY = shooterY - d * 1.6;
-    maxRows = math.max(6, ((dangerY - top - d * 0.5) / (d * 0.866)).floor());
+    // an egg reaching the red dotted line (its bottom edge) ends the game
+    maxRows = math.max(6, ((dangerY - top - d) / (d * 0.866)).ceil());
     _newGame();
   }
 
   void _newGame() {
     _refundArmed();
-    board.fill(math.min<int>(level.rows, maxRows - 5), level.colors, rnd);
+    _startRows = math.min<int>(level.rows, maxRows - 5);
+    board.fill(_startRows, level.colors, rnd);
+    _reserve = level.reserveRows;
+    _slide = 0;
     _held = -1;
     _timeLeft = level.timeLimit.toDouble();
     _shotsLeft = level.shotLimit;
@@ -389,6 +396,7 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
       if (sn.t >= 1) _snakeFx = null;
     }
     if (_shake > 0) _shake = math.max(0, _shake - dt);
+    if (_slide > 0) _slide = math.max(0, _slide - dt * d * 7);
   }
 
   // ---- landing and resolving --------------------------------------------------
@@ -410,9 +418,10 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
       board.setK(k, code);
       final cl = board.cluster(k);
       if (cl.length >= 3) {
+        final n = cl.length;
         _pop(cl);
-        _dropFloating();
-        _afterResolve(true);
+        final f = _dropFloating();
+        _afterResolve(true, removed: n + f);
       } else {
         _afterResolve(false);
       }
@@ -440,15 +449,16 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
     if (combo >= 2) SoundManager.instance.play('combo', volume: 0.8);
   }
 
-  void _dropFloating() {
+  int _dropFloating() {
     final fl = board.floating();
-    if (fl.isEmpty) return;
+    if (fl.isEmpty) return 0;
     for (final k in fl) {
       _falls.add(_Fall(_cen(k), board.getK(k), (rnd.nextDouble() - 0.5) * 160, -160 - rnd.nextDouble() * 120));
       board.setK(k, kEmpty);
     }
     score += 20 * fl.length;
     SoundManager.instance.play('star', volume: 0.8);
+    return fl.length;
   }
 
   void _explode(int k) {
@@ -524,20 +534,43 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
     _afterResolve(true);
   }
 
-  void _afterResolve(bool popped) {
+  /// Lives: every miss costs 1 of the 3 hearts. Big clears give a heart back.
+  void _afterResolve(bool popped, {int removed = 0}) {
     if (!popped) {
       combo = 0;
-      if (_frozen <= 0) misses++;
-      SoundManager.instance.play('wrong', volume: 0.3);
-      if (_frozen <= 0 && misses >= level.missLimit) {
-        misses = 0;
-        var cols = board.colorsOnBoard().toList();
-        if (cols.isEmpty) cols = List<int>.generate(level.colors, (i) => i);
-        board.addRowTop(cols, rnd);
-        SoundManager.instance.play('pop', volume: 0.7);
+      if (_frozen <= 0) {
+        misses++;
+        SoundManager.instance.play('wrong', volume: 0.5);
+        if (misses >= level.missLimit) {
+          _lose('You lost all 3 lives!');
+          return;
+        }
       }
+    } else if (removed >= 7 && misses > 0) {
+      misses--; // bonus heart back
+      SoundManager.instance.play('star', volume: 0.8);
     }
+    _refill();
     _settle();
+  }
+
+  /// Level 11+: when the bottom of the wall is cleared, new eggs drop from the top.
+  void _refill() {
+    if (_reserve <= 0) return;
+    var added = 0;
+    while (_reserve > 0 &&
+        added < 3 &&
+        (board.count() == 0 || board.maxFilledRow() < _startRows - 2)) {
+      var cols = board.colorsOnBoard().toList();
+      if (cols.isEmpty) cols = List<int>.generate(level.colors, (i) => i);
+      board.addRowTop(cols, rnd);
+      _reserve--;
+      added++;
+    }
+    if (added > 0) {
+      _slide += added * d * 0.866;
+      SoundManager.instance.play('pop', volume: 0.7);
+    }
   }
 
   void _settle() {
@@ -572,7 +605,7 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
     phase = 3;
     _loseMsg = why;
     SoundManager.instance.play('lose');
-    _endTimer = Timer(const Duration(milliseconds: 900), () {
+    _endTimer = Timer(const Duration(milliseconds: 600), () {
       if (mounted) setState(() => _showEnd = true);
     });
     setState(() {});
@@ -627,6 +660,7 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
       body: LayoutBuilder(builder: (context, box) {
         final pad = MediaQuery.of(context).padding;
         _setup(box.maxWidth, box.maxHeight, pad);
+        final boardW = _boardLayer();
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -647,7 +681,7 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
               },
               child: ValueListenableBuilder<int>(
                 valueListenable: frame,
-                child: _staticLayer(),
+                child: _shooterLayer(),
                 builder: (context, _, child) {
                   final sh = _shake > 0
                       ? Offset((rnd.nextDouble() - 0.5) * 12 * _shake * 2.5,
@@ -658,6 +692,7 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
+                        Transform.translate(offset: Offset(0, -_slide), child: boardW),
                         child!,
                         IgnorePointer(
                           child: CustomPaint(painter: _FxPainter(this, frame), size: Size.infinite),
@@ -684,7 +719,7 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
     );
   }
 
-  Widget _staticLayer() {
+  Widget _boardLayer() {
     final ew = d * 0.88, eh = d * 1.0;
     final kids = <Widget>[];
     for (var r = 0; r < board.rows.length; r++) {
@@ -701,6 +736,12 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
         ));
       }
     }
+    return Stack(fit: StackFit.expand, children: kids);
+  }
+
+  Widget _shooterLayer() {
+    final ew = d * 0.88, eh = d * 1.0;
+    final kids = <Widget>[];
     // shooter nest, current egg and next egg
     kids.add(Positioned(
       left: w / 2 - d * 1.2,
@@ -918,7 +959,10 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
             children: [
               RoundIconButton(icon: Icons.pause_rounded, onTap: () => _setPause(true)),
               const SizedBox(width: 8),
-              Expanded(child: HudChip(text: 'Level ${level.number} · ${theme.name}', fontSize: 16)),
+              Expanded(child: HudChip(
+                text: _reserve > 0 ? 'Lv ${level.number} · ${theme.name} · +$_reserve rows' : 'Level ${level.number} · ${theme.name}',
+                fontSize: 16,
+              )),
               const SizedBox(width: 8),
               RoundIconButton(
                 icon: Icons.settings_rounded,
