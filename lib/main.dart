@@ -9,6 +9,9 @@ import 'utils/sound_manager.dart';
 import 'widgets/overlays.dart';
 import 'widgets/ui_bits.dart';
 
+/// Lets the level page know when you come back to it.
+final RouteObserver<PageRoute<void>> routeObserver = RouteObserver<PageRoute<void>>();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
@@ -25,6 +28,7 @@ class EggShotApp extends StatelessWidget {
       title: 'Egg Shot',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(useMaterial3: true, fontFamily: kFont),
+      navigatorObservers: [routeObserver],
       home: SplashScreen(next: (_) => const LevelSelect()),
     );
   }
@@ -37,7 +41,7 @@ class LevelSelect extends StatefulWidget {
   State<LevelSelect> createState() => _LevelSelectState();
 }
 
-class _LevelSelectState extends State<LevelSelect> {
+class _LevelSelectState extends State<LevelSelect> with RouteAware {
   ShotProgress _progress = ShotProgress(List<int>.filled(kShotLevels.length, 0));
   final ScrollController _scroll = ScrollController();
   bool _jumped = false;
@@ -70,7 +74,22 @@ class _LevelSelectState extends State<LevelSelect> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final r = ModalRoute.of(context);
+    if (r is PageRoute<void>) routeObserver.subscribe(this, r);
+  }
+
+  /// Called whenever a game page is closed and this page is visible again.
+  @override
+  void didPopNext() {
+    SoundManager.instance.playMusic('bgm_farm');
+    _reload(animate: true);
+  }
+
+  @override
   void dispose() {
+    routeObserver.unsubscribe(this);
     _scroll.dispose();
     super.dispose();
   }
