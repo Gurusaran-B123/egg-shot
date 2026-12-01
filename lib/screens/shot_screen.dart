@@ -163,7 +163,7 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
 
   void _newGame() {
     _refundArmed();
-    board.fill(math.min<int>(level.rows, maxRows - 4), level.colors, rnd);
+    board.fill(math.min<int>(level.rows, maxRows - 5), level.colors, rnd);
     _held = -1;
     _timeLeft = level.timeLimit.toDouble();
     _shotsLeft = level.shotLimit;
@@ -560,8 +560,7 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
   void _win() {
     phase = 2;
     _earned = level.starsFor(shots);
-    ShotProgress.saveStars(widget.levelIndex, _earned)
-        .then((_) => Wallet.instance.refresh(kLevelCount));
+    ShotProgress.saveStars(widget.levelIndex, _earned);
     SoundManager.instance.play('win');
     _endTimer = Timer(const Duration(milliseconds: 1100), () {
       if (mounted) setState(() => _showEnd = true);
@@ -660,7 +659,9 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
                       fit: StackFit.expand,
                       children: [
                         child!,
-                        CustomPaint(painter: _FxPainter(this, frame), size: Size.infinite),
+                        IgnorePointer(
+                          child: CustomPaint(painter: _FxPainter(this, frame), size: Size.infinite),
+                        ),
                         ..._fxWidgets(),
                         if (_frozen > 0)
                           const Positioned.fill(
@@ -673,6 +674,7 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
               ),
             ),
             _hud(pad),
+            if (phase == 0 || phase == 2 || phase == 3) ..._controls(),
             if (phase == 1) _pauseOverlay(),
             if (_showEnd && phase == 2) _winOverlay(),
             if (_showEnd && phase == 3) _loseOverlay(),
@@ -717,25 +719,35 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
         child: _eggImg(cur, ew, eh),
       ));
     }
-    kids.add(Positioned(
-      left: w / 2 - d * 3.0,
-      top: shooterY - d * 0.45,
-      width: d * 1.3,
-      height: d * 1.5,
+    return Stack(fit: StackFit.expand, children: kids);
+  }
+
+  /// NEXT egg, banner and the 3 power buttons. They live in the OUTER stack
+  /// (same place as the pause button) so nothing can swallow their taps.
+  List<Widget> _controls() {
+    final ew = d * 0.88, eh = d * 1.0;
+    final bs = d * 0.95;
+    final out = <Widget>[];
+    out.add(Positioned(
+      left: w / 2 - d * 3.1,
+      top: shooterY - d * 0.55,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _swap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('NEXT', style: fancyText(d * 0.3)),
-            _eggImg(next, ew * 0.8, eh * 0.8),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('NEXT', style: fancyText(d * 0.3)),
+              _eggImg(next, ew * 0.8, eh * 0.8),
+            ],
+          ),
         ),
       ),
     ));
     if (_held >= 0 && phase == 0) {
-      kids.add(Positioned(
+      out.add(Positioned(
         left: 0,
         right: 0,
         top: dangerY - d * 1.0,
@@ -753,17 +765,25 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
         ),
       ));
     }
-    final bs = d * 0.95;
-    for (var k = 0; k < 3; k++) {
-      kids.add(Positioned(
-        left: w - (3 - k) * (bs + 4) - 4,
-        top: shooterY - bs * 0.2,
-        width: bs,
-        height: bs + 24,
-        child: _powerButton(k, bs),
-      ));
-    }
-    return Stack(fit: StackFit.expand, children: kids);
+    out.add(Positioned(
+      right: 6,
+      top: shooterY - bs * 0.25,
+      child: ListenableBuilder(
+        listenable: Wallet.instance,
+        builder: (context, _) => Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var k = 0; k < 3; k++)
+              Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: _powerButton(k, bs),
+              ),
+          ],
+        ),
+      ),
+    ));
+    return out;
   }
 
   Widget _powerButton(int k, double bs) {
@@ -952,13 +972,12 @@ class _ShotScreenState extends State<ShotScreen> with SingleTickerProviderStateM
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (var i = 0; i < level.missLimit; i++)
-                      Container(
-                        width: 12,
-                        height: 12,
-                        margin: const EdgeInsets.symmetric(horizontal: 2),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: i < misses ? const Color(0xFFFF5252) : Colors.white38,
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 1),
+                        child: Icon(
+                          Icons.favorite_rounded,
+                          size: 20,
+                          color: i < level.missLimit - misses ? const Color(0xFFFF5252) : Colors.white38,
                         ),
                       ),
                   ],
