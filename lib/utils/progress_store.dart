@@ -17,7 +17,11 @@ class ShotProgress {
     return stars.length - 1;
   }
 
+  static List<int>? _mem; // in-memory copy, always up to date
+
   static Future<ShotProgress> load(int levels) async {
+    final m = _mem;
+    if (m != null && m.length == levels) return ShotProgress(List<int>.of(m));
     final list = List<int>.filled(levels, 0);
     try {
       final p = await SharedPreferences.getInstance();
@@ -25,10 +29,18 @@ class ShotProgress {
         list[i] = p.getInt('shot_stars_$i') ?? 0;
       }
     } catch (_) {}
+    _mem = List<int>.of(list);
     return ShotProgress(list);
   }
 
+  /// Updates the memory copy right away (so the level page is correct
+  /// instantly), then writes it to the phone.
   static Future<void> saveStars(int level, int stars) async {
+    final m = _mem;
+    if (m != null && level < m.length && stars > m[level]) {
+      m[level] = stars;
+      Wallet.instance.setEarned(m.fold(0, (a, b) => a + b));
+    }
     try {
       final p = await SharedPreferences.getInstance();
       final old = p.getInt('shot_stars_$level') ?? 0;
@@ -62,8 +74,9 @@ class Wallet extends ChangeNotifier {
     try {
       final p = await SharedPreferences.getInstance();
       var sum = 0;
+      final m = ShotProgress._mem;
       for (var i = 0; i < levels; i++) {
-        sum += p.getInt('shot_stars_$i') ?? 0;
+        sum += (m != null && i < m.length) ? m[i] : (p.getInt('shot_stars_$i') ?? 0);
       }
       earned = sum;
       if (!_loaded) {
@@ -82,6 +95,11 @@ class Wallet extends ChangeNotifier {
         }
       }
     } catch (_) {}
+    notifyListeners();
+  }
+
+  void setEarned(int v) {
+    earned = v;
     notifyListeners();
   }
 
