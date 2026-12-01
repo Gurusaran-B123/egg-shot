@@ -48,6 +48,8 @@ class ShotLevel {
     required this.missLimit,
     required this.timeLimit,
     required this.shotLimit,
+    required this.reserveRows,
+    required this.totalEggs,
   });
   final int index;
   final ShotTheme theme;
@@ -56,10 +58,12 @@ class ShotLevel {
   final int missLimit; // misses before a new row drops
   final int timeLimit; // seconds, 0 = no timer
   final int shotLimit; // eggs you may shoot, 0 = unlimited
+  final int reserveRows; // extra rows that drop from the top when you clear the bottom (level 11+)
+  final int totalEggs; // start eggs + reserve eggs
 
   int get number => index + 1;
   int get startEggs => rows * 9 - (rows ~/ 2);
-  int get par => (startEggs * 0.5).ceil();
+  int get par => (totalEggs * 0.5).ceil();
 
   int starsFor(int shots) {
     if (shots <= par) return 3;
@@ -76,6 +80,8 @@ const int kLevelCount = 500;
 final List<ShotLevel> kShotLevels = List.generate(kLevelCount, (i) {
   final rows = 4 + math.min<int>(6, i ~/ 4); // +1 wall row every 4 levels: 4..10
   final startEggs = rows * 9 - (rows ~/ 2);
+  final reserve = (i + 1) > 10 ? math.min<int>(14, 2 + ((i + 1) - 10) ~/ 5) : 0;
+  final total = startEggs + reserve * 8;
   final timer = i >= 9 && i % 3 != 0;
   final limited = i >= 14 && i % 2 == 1;
   return ShotLevel(
@@ -84,7 +90,9 @@ final List<ShotLevel> kShotLevels = List.generate(kLevelCount, (i) {
     colors: 3 + math.min<int>(5, i ~/ 10), // +1 colour every 10 levels: 3..8
     rows: rows,
     missLimit: 3, // 3 lives: after 3 misses a new row drops
-    timeLimit: timer ? math.max<int>(60, (startEggs * 2.2).round() - i ~/ 10) : 0,
-    shotLimit: limited ? (startEggs / 3 * 2.0).ceil() + 6 - math.min<int>(10, i ~/ 50) : 0,
+    timeLimit: timer ? math.max<int>(60, (total * 2.2).round() - i ~/ 10) : 0,
+    reserveRows: reserve,
+    totalEggs: total,
+    shotLimit: limited ? (total / 3 * 2.0).ceil() + 6 - math.min<int>(10, i ~/ 50) : 0,
   );
 });
