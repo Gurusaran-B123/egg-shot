@@ -155,7 +155,15 @@ class ShotOverlay extends StatelessWidget {
         color: const Color(0x99000000),
         alignment: Alignment.center,
         child: SingleChildScrollView(
-          child: Panel(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 450),
+            curve: Curves.easeOutBack,
+            builder: (context, v, child) => Transform.translate(
+              offset: Offset(0, (1 - v) * 420),
+              child: Opacity(opacity: v.clamp(0.0, 1.0).toDouble(), child: child),
+            ),
+            child: Panel(
             accent: titleColor,
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -183,6 +191,7 @@ class ShotOverlay extends StatelessWidget {
                 ...children.expand((w) => [w, const SizedBox(height: 10)]),
               ],
             ),
+          ),
           ),
         ),
       ),
