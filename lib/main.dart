@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'models/shot_levels.dart';
 import 'screens/shot_screen.dart';
+import 'screens/splash_screen.dart';
 import 'utils/progress_store.dart';
 import 'utils/sound_manager.dart';
 import 'widgets/overlays.dart';
@@ -24,7 +25,7 @@ class EggShotApp extends StatelessWidget {
       title: 'Egg Shot',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(useMaterial3: true, fontFamily: kFont),
-      home: const LevelSelect(),
+      home: SplashScreen(next: (_) => const LevelSelect()),
     );
   }
 }
@@ -48,21 +49,24 @@ class _LevelSelectState extends State<LevelSelect> {
     SoundManager.instance.playMusic('bgm_farm');
   }
 
-  Future<void> _reload() async {
+  Future<void> _reload({bool animate = false}) async {
     final p = await ShotProgress.load(kShotLevels.length);
     await Wallet.instance.refresh(kShotLevels.length);
     if (!mounted) return;
     setState(() => _progress = p);
-    if (!_jumped) {
-      _jumped = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!_scroll.hasClients) return;
-        final cw = (MediaQuery.of(context).size.width - 28 - 24) / 3;
-        final row = _progress.current ~/ 3;
-        final off = (row * (cw / 0.86 + 12)).clamp(0.0, _scroll.position.maxScrollExtent).toDouble();
+    _jumped = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final cw = (MediaQuery.of(context).size.width - 28 - 24) / 3;
+      final row = _progress.current ~/ 3;
+      // show the current level near the top of the list
+      final off = ((row - 0) * (cw / 0.86 + 12)).clamp(0.0, _scroll.position.maxScrollExtent).toDouble();
+      if (animate) {
+        _scroll.animateTo(off, duration: const Duration(milliseconds: 500), curve: Curves.easeOut);
+      } else {
         _scroll.jumpTo(off);
-      });
-    }
+      }
+    });
   }
 
   @override
@@ -78,7 +82,7 @@ class _LevelSelectState extends State<LevelSelect> {
     );
     if (mounted) {
       SoundManager.instance.playMusic('bgm_farm');
-      _reload();
+      _reload(animate: true);
     }
   }
 
@@ -217,13 +221,17 @@ class _LevelSelectState extends State<LevelSelect> {
     final lv = kShotLevels[i];
     final open = _progress.unlocked(i);
     final stars = _progress.stars[i];
+    final isCurrent = open && i == _progress.current;
     return GestureDetector(
       onTap: open ? () => _open(i) : () => SoundManager.instance.play('wrong', volume: 0.4),
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: Colors.white, width: 3),
-          boxShadow: const [BoxShadow(color: Color(0x55000000), offset: Offset(0, 4), blurRadius: 4)],
+          border: Border.all(color: isCurrent ? const Color(0xFFFFEE58) : Colors.white, width: isCurrent ? 5 : 3),
+          boxShadow: [
+            const BoxShadow(color: Color(0x55000000), offset: Offset(0, 4), blurRadius: 4),
+            if (isCurrent) const BoxShadow(color: Color(0xAAFFEE58), blurRadius: 14, spreadRadius: 2),
+          ],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(19),
@@ -257,6 +265,13 @@ class _LevelSelectState extends State<LevelSelect> {
                         : const Icon(Icons.lock_rounded, color: Colors.white, size: 34),
                   ),
                   const SizedBox(height: 4),
+                  if (isCurrent && stars == 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                      decoration: BoxDecoration(color: const Color(0xFFFFB300), borderRadius: BorderRadius.circular(12)),
+                      child: Text('PLAY', style: fancyText(15)),
+                    )
+                  else
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
