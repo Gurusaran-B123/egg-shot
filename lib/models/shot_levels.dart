@@ -70,19 +70,20 @@ class ShotLevel {
 
 const int kLevelCount = 500;
 
-/// 500 levels. More colours and more starting rows as you go higher.
+/// 500 levels. Every 4 levels the wall gets 1 more row of eggs (up to 10 rows),
+/// every 10 levels 1 more colour (up to 8).
 /// Timer starts at level 10, limited eggs at level 15.
 final List<ShotLevel> kShotLevels = List.generate(kLevelCount, (i) {
-  final rows = 4 + math.min<int>(8, i ~/ 40); // 4..12 (the screen caps it)
+  final rows = 4 + math.min<int>(6, i ~/ 4); // +1 wall row every 4 levels: 4..10
   final startEggs = rows * 9 - (rows ~/ 2);
   final timer = i >= 9 && i % 3 != 0;
   final limited = i >= 14 && i % 2 == 1;
   return ShotLevel(
     index: i,
     theme: kThemes[(i ~/ 4) % kThemes.length],
-    colors: 3 + math.min<int>(5, i ~/ 40), // 3..8
+    colors: 3 + math.min<int>(5, i ~/ 10), // +1 colour every 10 levels: 3..8
     rows: rows,
-    missLimit: math.max<int>(3, 6 - i ~/ 100),
+    missLimit: 3, // 3 lives: after 3 misses a new row drops
     timeLimit: timer ? math.max<int>(60, (startEggs * 2.2).round() - i ~/ 10) : 0,
     shotLimit: limited ? (startEggs / 3 * 2.0).ceil() + 6 - math.min<int>(10, i ~/ 50) : 0,
   );
