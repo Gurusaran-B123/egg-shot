@@ -60,7 +60,7 @@ class Wallet extends ChangeNotifier {
   static const List<String> info = [
     'Shoot it: blasts the eggs around it',
     'Shoot it: eats a whole colour of eggs',
-    'Stops the timer and new rows for 10 seconds',
+    'Stops the timer and you lose no life for 10 seconds',
   ];
 
   int earned = 0;
